@@ -10,6 +10,7 @@ import evaluacionesRoutes from './routes/evaluaciones.js';
 import adminRoutes from './routes/admin.js';
 import { crearRouterBajas } from './modules/bajas/routes.js';
 import { authenticate } from './middlewares/authenticate.js';
+import { programaParametro } from './utils/parametroProgramado.js';
 
 const app = express();
 const allowedOrigins = getAllowedOrigins();
@@ -69,7 +70,10 @@ app.get('/api/v1/parametros', async (req, res, next) => {
       select: { id: true, categoria: true, texto: true, orden: true, excluyeAreasJson: true },
       orderBy: [{ categoria: 'asc' }, { orden: 'asc' }],
     });
-    res.json(parametros);
+    res.json(parametros.map(parametro => {
+      const programa = programaParametro(parametro);
+      return programa ? { ...parametro, programa } : parametro;
+    }));
   } catch (error) {
     next(error);
   }

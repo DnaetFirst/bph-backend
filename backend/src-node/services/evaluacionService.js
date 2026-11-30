@@ -7,20 +7,36 @@ import { filtrosEvaluaciones } from '../utils/evaluacionFilters.js';
 // ============================================================================
 
 import { sha256Hex, contenidoEvaluacionParaHash } from '../utils/crypto.js';
-import { areaExcluyeUniforme, parametroExcluidoEnArea } from '../utils/areaRules.js';
+import { areaExcluyeUniforme, normalizarNombreArea, parametroExcluidoEnArea } from '../utils/areaRules.js';
+import { parametroProgramadoAplica, programaParametro } from '../utils/parametroProgramado.js';
 
 export class EvaluacionService {
   constructor(prisma) {
     this.prisma = prisma;
   }
 
-  validarDetalles(detalles, parametros, nombreArea) {
-    const aplicables = parametros.filter(p =>
-      !(areaExcluyeUniforme(nombreArea) && p.categoria === 'uniforme') && !parametroExcluidoEnArea(p, nombreArea));
+  validarDetalles(detalles, parametros, nombreArea, fecha, detallesOriginales) {
+    const sinUniforme = areaExcluyeUniforme(nombreArea);
+    const areaNormalizada = normalizarNombreArea(nombreArea);
+    const aplicables = parametros.filter(p => {
+      if ((sinUniforme && p.categoria === 'uniforme') || parametroExcluidoEnArea(p, nombreArea)) return false;
+      const programa = programaParametro(p);
+      return !programa || (
+        parametroProgramadoAplica(programa, areaNormalizada, fecha) &&
+        (!detallesOriginales || detallesOriginales.some(d => d.parametroId === p.id))
+      );
+    });
     const ids = new Set(detalles.map(d => d.parametroId));
     if (ids.size !== detalles.length || !aplicables.length || aplicables.some(p => !ids.has(p.id))) {
       throw Object.assign(new Error('Responde todos los parámetros aplicables sin duplicados'), { status: 400 });
     }
+    const idsAplicables = new Set(aplicables.map(p => p.id));
+    const idsProgramados = new Set(aplicables.filter(programaParametro).map(p => p.id));
+    const filtrados = detalles.filter(d => idsAplicables.has(d.parametroId));
+    if (filtrados.some(d => idsProgramados.has(d.parametroId) && d.resultado === 'No aplica')) {
+      throw Object.assign(new Error('Responde Sí o No para Chamarra de fríos limpia'), { status: 400 });
+    }
+    return filtrados;
   }
 
   calcularPorcentajes(detalles, parametros, cumplimientoColor = null) {
@@ -96,16 +112,7 @@ export class EvaluacionService {
 
     const trabajador = await this.prisma.trabajador.findUnique({ where: { id: datos.trabajadorId } });
     if (!trabajador?.activo) throw Object.assign(new Error('Trabajador inactivo o inexistente'), { status: 400 });
-    this.validarDetalles(detalles, parametros, area.nombre);
-
-    const sinUniforme = areaExcluyeUniforme(area.nombre);
-    const parametrosPorId = new Map(parametros.map((parametro) => [parametro.id, parametro]));
-    const detallesAplicables = detalles.filter((detalle) => {
-      const parametro = parametrosPorId.get(detalle.parametroId);
-      if (!parametro) return false;
-      if (sinUniforme && parametro.categoria === 'uniforme') return false;
-      return !parametroExcluidoEnArea(parametro, area.nombre);
-    });
+    const detallesAplicables = this.validarDetalles(detalles, parametros, area.nombre, dia);
 
     if (detallesAplicables.length === 0) {
       const error = new Error('La evaluación debe incluir al menos un parámetro aplicable al área');
@@ -165,7 +172,7 @@ export class EvaluacionService {
 
       const existente = await tx.evaluacion.findUnique({
         where: { id },
-        include: { area: { select: { nombre: true } } },
+        include: { area: { select: { nombre: true } }, detalles: { select: { parametroId: true } } },
       });
       if (!existente) {
         const error = new Error('Evaluación no encontrada');
@@ -178,15 +185,9 @@ export class EvaluacionService {
         throw error;
       }
 
-      this.validarDetalles(detalles, parametros, existente.area.nombre);
-      const sinUniforme = areaExcluyeUniforme(existente.area.nombre);
-      const parametrosPorId = new Map(parametros.map((parametro) => [parametro.id, parametro]));
-      const detallesAplicables = detalles.filter((detalle) => {
-        const parametro = parametrosPorId.get(detalle.parametroId);
-        if (!parametro) return false;
-        if (sinUniforme && parametro.categoria === 'uniforme') return false;
-        return !parametroExcluidoEnArea(parametro, existente.area.nombre);
-      });
+      const detallesAplicables = this.validarDetalles(
+        detalles, parametros, existente.area.nombre, existente.fecha, existente.detalles
+      );
       if (detallesAplicables.length === 0) {
         const error = new Error('La evaluación debe incluir al menos un parámetro aplicable al área');
         error.status = 400;

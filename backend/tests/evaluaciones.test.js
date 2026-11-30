@@ -89,6 +89,33 @@ test('rechaza formularios parciales y parámetros repetidos; respeta exclusiones
   assert.doesNotThrow(() => service.validarDetalles([{ parametroId: 1 }, { parametroId: 2 }], parametros, 'PH'));
 });
 
+test('la chamarra se puntúa solo en las áreas y los lunes programados', () => {
+  const service = new EvaluacionService({});
+  const parametros = [
+    { id: 1, categoria: 'higiene' },
+    { id: 2, categoria: 'uniforme', texto: 'Chamarra de fríos limpia' },
+  ];
+  const respuestas = [{ parametroId: 1, resultado: 'Cumple' }];
+  for (const area of ['Cárnicos', 'FFVV', 'PH']) {
+    for (const fecha of ['2026-11-30', '2026-12-14', '2026-12-28']) {
+      assert.throws(() => service.validarDetalles(respuestas, parametros, area, fecha), { status: 400 });
+      for (const [resultado, porcentaje] of [['Cumple', 100], ['No cumple', 50]]) {
+        const detalles = service.validarDetalles([...respuestas, { parametroId: 2, resultado }], parametros, area, fecha);
+        assert.equal(service.calcularPorcentajes(detalles, parametros).generalPorcentaje, porcentaje);
+      }
+      assert.throws(() => service.validarDetalles(
+        [...respuestas, { parametroId: 2, resultado: 'No aplica' }], parametros, area, fecha
+      ), { status: 400 });
+    }
+  }
+  const conChamarra = [...respuestas, { parametroId: 2, resultado: 'No cumple' }];
+  for (const fecha of ['2026-11-16', '2026-12-07', '2026-12-15']) {
+    assert.deepEqual(service.validarDetalles(conChamarra, parametros, 'PH', fecha), respuestas);
+  }
+  assert.deepEqual(service.validarDetalles(conChamarra, parametros, 'MAP', '2026-11-30'), respuestas);
+  assert.deepEqual(service.validarDetalles(respuestas, parametros, 'PH', '2026-11-30', respuestas), respuestas);
+});
+
 function database() {
   let rows = [];
   let locked = false;

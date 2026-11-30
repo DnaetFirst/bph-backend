@@ -129,6 +129,12 @@ export default function EvaluacionForm() {
   const resultadoColor = requiereColor && colorObservado ? (colorEsperado === colorObservado ? 'Cumple' : 'No cumple') : null;
   const parametrosAplicables = parametros.filter(p => {
     if (sinUniforme && p.categoria === 'uniforme') return false;
+    if (p.programa) {
+      const { areas, inicio, intervaloDias } = p.programa;
+      const dias = (Date.parse(fecha) - Date.parse(inicio)) / 86_400_000;
+      if (!areas.includes(areaNormalizada) || !(dias >= 0 && dias % intervaloDias === 0)) return false;
+      if (esEdicion && !evaluacionOriginal?.detalles?.some(d => d.parametroId === p.id)) return false;
+    }
     try {
       const excluidas = JSON.parse(p.excluyeAreasJson || '[]');
       return !Array.isArray(excluidas) || !excluidas.some(nombre => normalizarNombre(nombre) === areaNormalizada);
@@ -148,8 +154,13 @@ export default function EvaluacionForm() {
   }, [sinUniforme, parametros]);
 
   useEffect(() => {
-    if (!esEdicion) setColorObservado('');
-  }, [fecha, areaId, esEdicion]);
+    if (esEdicion) return;
+    setColorObservado('');
+    const idsProgramados = new Set(parametros.filter(p => p.programa).map(p => String(p.id)));
+    setRespuestas(prev => Object.fromEntries(
+      Object.entries(prev).filter(([id]) => !idsProgramados.has(id))
+    ));
+  }, [fecha, areaId, esEdicion, parametros]);
 
   const handleResultadoChange = (parametroId, resultado) => {
     setRespuestas(prev => ({
@@ -267,7 +278,7 @@ export default function EvaluacionForm() {
                     }}
                     onClick={() => handleResultadoChange(p.id, 'Cumple')}
                   >
-                    <CheckCircle size={14} /> Cumple
+                    <CheckCircle size={14} /> {p.programa ? 'Sí' : 'Cumple'}
                   </button>
                   <button
                     type="button"
@@ -279,9 +290,9 @@ export default function EvaluacionForm() {
                     }}
                     onClick={() => handleResultadoChange(p.id, 'No cumple')}
                   >
-                    <XCircle size={14} /> No cumple
+                    <XCircle size={14} /> {p.programa ? 'No' : 'No cumple'}
                   </button>
-                  <button
+                  {!p.programa && <button
                     type="button"
                     className={`segmented-btn ${valorActual === 'No aplica' ? 'active' : 'inactive'}`}
                     style={{
@@ -292,7 +303,7 @@ export default function EvaluacionForm() {
                     onClick={() => handleResultadoChange(p.id, 'No aplica')}
                   >
                     <MinusCircle size={14} /> No aplica
-                  </button>
+                  </button>}
                 </div>
               </div>
             );
