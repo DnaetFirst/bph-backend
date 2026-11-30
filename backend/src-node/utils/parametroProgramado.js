@@ -1,5 +1,5 @@
 const programaChamarra = {
-  areas: ['carnicos', 'ffvv', 'ph'],
+  areas: ['carnicos', 'ffvv', 'f.f.v.v.', 'ph'],
   inicio: '2026-11-30',
   intervaloDias: 14,
 };

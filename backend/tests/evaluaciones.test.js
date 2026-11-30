@@ -96,12 +96,14 @@ test('la chamarra se puntúa solo en las áreas y los lunes programados', () => 
     { id: 2, categoria: 'uniforme', texto: 'Chamarra de fríos limpia' },
   ];
   const respuestas = [{ parametroId: 1, resultado: 'Cumple' }];
-  for (const area of ['Cárnicos', 'FFVV', 'PH']) {
+  for (const area of ['Cárnicos', 'FFVV', 'F.F.V.V.', 'PH']) {
     for (const fecha of ['2026-11-30', '2026-12-14', '2026-12-28']) {
       assert.throws(() => service.validarDetalles(respuestas, parametros, area, fecha), { status: 400 });
       for (const [resultado, porcentaje] of [['Cumple', 100], ['No cumple', 50]]) {
         const detalles = service.validarDetalles([...respuestas, { parametroId: 2, resultado }], parametros, area, fecha);
-        assert.equal(service.calcularPorcentajes(detalles, parametros).generalPorcentaje, porcentaje);
+        const valoracion = service.calcularPorcentajes(detalles, parametros);
+        assert.equal(valoracion.generalPorcentaje, porcentaje);
+        assert.equal(valoracion.uniformePorcentaje, resultado === 'Cumple' ? 100 : 0);
       }
       assert.throws(() => service.validarDetalles(
         [...respuestas, { parametroId: 2, resultado: 'No aplica' }], parametros, area, fecha
